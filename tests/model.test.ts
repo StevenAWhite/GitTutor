@@ -4,6 +4,7 @@ import { execute, splitLine, tokenize } from '../src/commands';
 import { Session } from '../src/session';
 import { computeLayout } from '../src/layout';
 import { autoBranchName } from '../src/names';
+import { DEMOS } from '../src/demos';
 
 /** Run lines in order on a fresh repo; throws on the first error. */
 function repoFrom(...lines: string[]) {
@@ -215,6 +216,32 @@ describe('session and files', () => {
     const { session: t, warning } = Session.fromFile(file);
     expect(warning).toMatch(/snapshot|saved graph/);
     expect(t.repo.branches.main).toBe('C3');
+  });
+  it('saving mid-timeline keeps every step and the position', () => {
+    const s = new Session();
+    s.run('git commit');
+    s.run('git switch -c f');
+    s.run('git commit 2');
+    s.goto(1);
+    const file = JSON.parse(JSON.stringify(s.toFile()));
+    expect(file.steps).toHaveLength(3);
+    expect(file.cursor).toBe(1);
+    const { session: t, warning } = Session.fromFile(file);
+    expect(warning).toBeUndefined();
+    expect(t.steps).toHaveLength(3);
+    expect(t.cursor).toBe(1);
+    expect(t.repo.head.branch).toBe('main');
+    t.goto(3);
+    expect(t.repo.branches.f).toBe('C4');
+  });
+  it('demos are multi-step, captioned timelines that replay cleanly', () => {
+    for (const [name, d] of Object.entries(DEMOS)) {
+      const s = new Session();
+      s.load(d.steps);
+      expect(s.steps.length, name).toBeGreaterThan(1);
+      for (let i = 0; i < s.steps.length; i++) expect(execute(s.repoAt(i), s.steps[i].cmd).ok, `${name} step ${i}`).toBe(true);
+    }
+    expect(DEMOS.gitflow.steps.every((s) => s.note)).toBe(true);
   });
   it('rejects non-GitTutor files', () => {
     expect(() => Session.fromFile({ hello: 1 })).toThrow();

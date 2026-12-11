@@ -103,8 +103,8 @@ function runOne(repo: G.Repo, tokens: string[]): { repo: G.Repo; lines: string[]
       const script = DEMOS[name];
       if (!script) throw new G.GitError(`unknown demo '${name}'. Try: ${Object.keys(DEMOS).join(', ')}`);
       let r = G.createRepo();
-      for (const line of script.steps) {
-        for (const part of splitLine(line)) r = runOne(r, tokenize(part)).repo;
+      for (const step of script.steps) {
+        for (const part of splitLine(step.cmd)) r = runOne(r, tokenize(part)).repo;
       }
       return { repo: r, lines: [`Loaded demo '${name}': ${script.title}`] };
     }

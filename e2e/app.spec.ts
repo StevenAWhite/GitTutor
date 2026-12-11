@@ -44,11 +44,42 @@ test('the user\'s example sequence', async ({ page }) => {
   await shot(page, '01-user-example');
 });
 
-test('gitflow demo', async ({ page }) => {
+test('gitflow demo is a playable, captioned timeline', async ({ page }) => {
   await page.selectOption('#demo-select', 'gitflow');
   await page.waitForTimeout(1200);
   await expect(page.locator('.pill.tag')).toHaveCount(3);
+  await expect(page.locator('#step-label')).toContainText('Step 12/12');
   await shot(page, '02-gitflow');
+  await page.click('#btn-first');
+  await page.click('#btn-next');
+  await page.click('#btn-next');
+  await expect(page.locator('#caption')).toContainText('develop branches off main');
+  await expect(page.locator('#log')).toContainText('$ git switch -c develop; git commit');
+  await page.waitForTimeout(900);
+  await shot(page, '02b-gitflow-step2');
+});
+
+test('editing mid-timeline asks before dropping later steps', async ({ page }) => {
+  await page.selectOption('#demo-select', 'gitflow');
+  await page.waitForTimeout(600);
+  await page.click('#btn-prev');
+  await cmd(page, 'git commit');
+  await expect(page.locator('#banner')).toContainText('replaces the 1 later step');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('#step-label')).toContainText('Step 11/12');
+  await cmd(page, 'git commit');
+  await page.getByRole('button', { name: 'Replace later steps' }).click();
+  await page.waitForTimeout(600);
+  await expect(page.locator('#step-label')).toContainText('Step 12/12: git commit');
+});
+
+test('playback replays an ff-only refusal', async ({ page }) => {
+  await cmd(page, 'demo strategies');
+  await cmd(page, 'git merge feature/rebase-me main --ff-only');
+  await page.click('#btn-prev');
+  await page.click('#btn-next');
+  await expect(page.locator('#log .line.err').last()).toContainText('Not possible to fast-forward');
+  await expect(page.locator('.commit.flash')).toHaveCount(2);
 });
 
 test('drag to add commits and drag off a branch', async ({ page }) => {
@@ -147,12 +178,25 @@ test('save file round trip (download fallback)', async ({ page }) => {
   const path = await dl.path();
   await page.click('#btn-new');
   await expect(page.locator('.commit')).toHaveCount(1);
-  await page.setInputFiles('#file-input', path!).catch(() => {});
   await page.evaluate(() => (document.getElementById('btn-open') as HTMLButtonElement).click());
   await page.setInputFiles('#file-input', path!);
   await page.waitForTimeout(600);
   await expect(page.locator('#log')).toContainText('Opened');
   await expect(page.locator('.commit')).toHaveCount(13);
+});
+
+test('saving while stepped back keeps the whole timeline', async ({ page }) => {
+  await page.evaluate(() => { delete (window as any).showSaveFilePicker; delete (window as any).showOpenFilePicker; });
+  await page.selectOption('#demo-select', 'gitflow');
+  await page.click('#btn-first');
+  await page.click('#btn-next');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#btn-save')]);
+  const path = (await dl.path())!;
+  await page.evaluate(() => (document.getElementById('btn-open') as HTMLButtonElement).click());
+  await page.setInputFiles('#file-input', path);
+  await expect(page.locator('#step-label')).toContainText('Step 1/12');
+  await page.click('#btn-last');
+  await expect(page.locator('.pill.tag')).toHaveCount(3);
 });
 
 test.describe('phone', () => {

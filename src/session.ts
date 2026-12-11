@@ -24,6 +24,9 @@ export interface GitTutorFile {
   created: string;
   settings: Settings;
   steps: Step[];
+  /** How many steps were applied when saved (the timeline position). */
+  cursor?: number;
+  /** Graph after ALL steps. */
   snapshot: Repo;
 }
 
@@ -98,6 +101,12 @@ export class Session {
     this.cursor = Math.max(0, Math.min(steps.length, cursor));
   }
 
+  /** Graph after the first i steps. */
+  repoAt(i: number): Repo {
+    return this.snapshots[Math.max(0, Math.min(this.steps.length, i))];
+  }
+
+  /** The whole timeline (never truncated by where the cursor is) plus the cursor. */
   toFile(): GitTutorFile {
     return {
       format: 'gittutor',
@@ -105,18 +114,9 @@ export class Session {
       title: this.title,
       created: this.created,
       settings: { ...this.settings },
-      steps: this.steps.slice(0, this.cursor).map((s) => ({ ...s })),
-      snapshot: this.repo,
-    };
-  }
-
-  /** Like toFile but keeps undone steps and the cursor (used for autosave). */
-  toFileWithFuture(): GitTutorFile & { cursor: number } {
-    return {
-      ...this.toFile(),
       steps: this.steps.map((s) => ({ ...s })),
-      snapshot: this.snapshots[this.steps.length],
       cursor: this.cursor,
+      snapshot: this.snapshots[this.steps.length],
     };
   }
 
@@ -138,9 +138,9 @@ export class Session {
     session.title = typeof f.title === 'string' ? f.title : 'Untitled network';
     if (typeof f.created === 'string') session.created = f.created;
     session.settings = { ...DEFAULT_SETTINGS, ...(f.settings ?? {}) };
-    session.load(steps);
+    session.load(steps, typeof f.cursor === 'number' ? f.cursor : steps.length);
     let warning: string | undefined;
-    if (f.snapshot && canonical(f.snapshot) !== canonical(session.repo)) {
+    if (f.snapshot && canonical(f.snapshot) !== canonical(session.repoAt(steps.length))) {
       warning = 'The saved history no longer replays exactly; showing the saved graph instead (undo history unavailable).';
       session.steps = [];
       session.snapshots = [f.snapshot];
