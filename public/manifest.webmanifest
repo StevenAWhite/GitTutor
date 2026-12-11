@@ -1,0 +1,19 @@
+{
+  "name": "GitTutor",
+  "short_name": "GitTutor",
+  "description": "Draw and discuss Git networks: Gitflow, squash vs merge commit vs fast-forward.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0e1218",
+  "theme_color": "#4a9fe0",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ],
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": { "application/json": [".gittutor"] }
+    }
+  ]
+}
