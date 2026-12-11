@@ -69,6 +69,8 @@ function refresh(opts: { animate?: boolean; speed?: number } = {}) {
   const repo = session.repo;
   for (const id of [...selection]) if (!repo.commits[id]) selection.delete(id);
   layout = computeLayout(repo, session.settings.showUnreachable, session.settings.orientation);
+  const step = session.steps[session.cursor - 1];
+  caption.hidden = !step?.note;
   if (autoFit) fitScale();
   animator.run(opts.animate === false ? null : shown, repo, layout, draw, opts.speed ?? 1);
   shown = layout.pos;
@@ -86,7 +88,7 @@ function fitScale() {
   const w = Math.max(bbox.x1 - bbox.x0 + 48, 240);
   const h = Math.max(bbox.y1 - bbox.y0 + 48, 120);
   const sw = stage.clientWidth - 16;
-  const sh = stage.clientHeight - 16;
+  const sh = stage.clientHeight - 16 - (caption.hidden ? 0 : 64); // keep the caption off the graph
   // Touch screens keep commits finger-sized and let the stage scroll instead.
   const min = matchMedia('(pointer: coarse)').matches ? 0.85 : 0.35;
   scale = Math.max(min, Math.min(1.5, sw / w, sh / h));

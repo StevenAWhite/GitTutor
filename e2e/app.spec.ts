@@ -223,6 +223,10 @@ test('vertical orientation: newest on top, drag up to commit', async ({ page }) 
   const c2 = await at(page, 'C2');
   expect(c15.y).toBeLessThan(c1.y); // newer is higher
   expect(c2.x).toBeGreaterThan(c1.x); // develop lane is right of main
+  // The drawing is centred in the stage when it fits.
+  const g = (await page.locator('#graph').boundingBox())!;
+  const st = (await page.locator('#stage').boundingBox())!;
+  expect(Math.abs(g.x + g.width / 2 - (st.x + st.width / 2))).toBeLessThan(12);
   await shot(page, '08-vertical');
   const tip = await at(page, 'C8'); // feature/sleepy-panda tip
   const gap = c1.y - c2.y; // one column of time
