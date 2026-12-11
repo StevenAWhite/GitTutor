@@ -123,6 +123,11 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 @keyframes pulse { from { opacity: 1; } to { opacity: 0.25; } }
 svg.picking .commit:hover .dot { filter: brightness(1.15); }
 svg.picking .commit:hover .ring { stroke: var(--accent); stroke-width: 5; }
+.blabel { font: 500 11px system-ui, sans-serif; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; pointer-events: none; }
+.blabel.is-head { font-weight: 700; }
+.tlabel { font: 500 10px system-ui, sans-serif; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; pointer-events: none; }
+svg.labels-minimal .commit .cid { opacity: 0; transition: opacity 0.12s; }
+svg.labels-minimal .commit:hover .cid, svg.labels-minimal .commit.selected .cid { opacity: 1; }
 .pill text { font: 600 11px/1 system-ui, sans-serif; text-anchor: middle; fill: #fff; pointer-events: none; }
 .pill.branch rect { stroke: var(--bg); stroke-width: 1.5; }
 .pill.branch.is-head rect { stroke: var(--fg); stroke-width: 2.5; }

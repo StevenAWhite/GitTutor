@@ -3,7 +3,7 @@ import * as G from './model';
 import { HELP, execute, isReadOnly } from './commands';
 import { DEMOS } from './demos';
 import { computeLayout, DX, DY, type Layout } from './layout';
-import { renderGraph, type Frame } from './render';
+import { renderGraph, pathD, branchOff, type Frame } from './render';
 import { Animator, finalFrame } from './animate';
 import { autoBranchName } from './names';
 import { Session } from './session';
@@ -21,6 +21,7 @@ const caption = $('caption');
 const toastEl = $('toast');
 const strategySel = $<HTMLSelectElement>('strategy');
 const orphanToggle = $<HTMLInputElement>('show-orphans');
+const labelSel = $<HTMLSelectElement>('labels');
 const titleInput = $<HTMLInputElement>('title');
 const scrub = $<HTMLInputElement>('scrub');
 const stepLabel = $('step-label');
@@ -49,21 +50,25 @@ const MODE_NAME: Record<G.MergeMode, string> = { 'no-ff': 'merge commit', ff: 'f
 // ------------------------------------------------------------------ rendering
 function draw(frame: Frame) {
   currentFrame = frame;
-  const { svg: markup, minY, maxX } = renderGraph(session.repo, layout, frame, { selection, flash });
-  const y0 = Math.min(0, minY - 8);
-  const w = Math.max(layout.width, maxX + 40);
-  const h = layout.height - y0;
-  svg.setAttribute('viewBox', `0 ${y0} ${w} ${h}`);
+  const { svg: markup, bbox } = renderGraph(session.repo, layout, frame, { selection, flash, labels: session.settings.labels });
+  const pad = 24;
+  const x0 = bbox.x0 - pad;
+  const y0 = bbox.y0 - pad;
+  const w = Math.max(bbox.x1 - bbox.x0 + 2 * pad, 240);
+  const h = Math.max(bbox.y1 - bbox.y0 + 2 * pad, 120);
+  svg.setAttribute('viewBox', `${x0} ${y0} ${w} ${h}`);
   svg.setAttribute('width', String(Math.round(w * scale)));
   svg.setAttribute('height', String(Math.round(h * scale)));
   svg.innerHTML = markup;
   svg.classList.toggle('picking', !!pending);
+  svg.classList.toggle('labels-minimal', session.settings.labels !== 'full');
+  svg.classList.toggle('vertical', layout.view.orientation === 'vertical');
 }
 
 function refresh(opts: { animate?: boolean; speed?: number } = {}) {
   const repo = session.repo;
   for (const id of [...selection]) if (!repo.commits[id]) selection.delete(id);
-  layout = computeLayout(repo, session.settings.showUnreachable);
+  layout = computeLayout(repo, session.settings.showUnreachable, session.settings.orientation);
   if (autoFit) fitScale();
   animator.run(opts.animate === false ? null : shown, repo, layout, draw, opts.speed ?? 1);
   shown = layout.pos;
@@ -75,9 +80,11 @@ function redraw() {
   draw(animator.running ? currentFrame : finalFrame(layout));
 }
 
+/** Fit the finished drawing (not an in-between animation frame) to the stage. */
 function fitScale() {
-  const w = Math.max(layout.width, 300);
-  const h = layout.height + 60;
+  const { bbox } = renderGraph(session.repo, layout, finalFrame(layout), { selection, labels: session.settings.labels });
+  const w = Math.max(bbox.x1 - bbox.x0 + 48, 240);
+  const h = Math.max(bbox.y1 - bbox.y0 + 48, 120);
   const sw = stage.clientWidth - 16;
   const sh = stage.clientHeight - 16;
   // Touch screens keep commits finger-sized and let the stage scroll instead.
@@ -86,8 +93,9 @@ function fitScale() {
 }
 
 function scrollToHead() {
-  const p = layout.pos.get(G.headId(session.repo));
-  if (!p) return;
+  const lp = layout.pos.get(G.headId(session.repo));
+  if (!lp) return;
+  const p = layout.view.toScreen(lp);
   const vb = svg.viewBox.baseVal;
   const x = (p.x - vb.x) * scale;
   const y = (p.y - vb.y) * scale;
@@ -345,6 +353,8 @@ function adopt(s: Session, message: string, warning?: string) {
   titleInput.value = s.title;
   strategySel.value = s.settings.mergeStrategy;
   orphanToggle.checked = s.settings.showUnreachable;
+  labelSel.value = s.settings.labels;
+  updateRotateButton();
   selection.clear();
   pending = null;
   shown = null;
@@ -413,6 +423,11 @@ strategySel.onchange = () => {
   toast(`Drag & menu merges now use: ${MODE_NAME[session.settings.mergeStrategy]}`);
   markDirty();
 };
+labelSel.onchange = () => {
+  session.settings.labels = labelSel.value === 'full' ? 'full' : 'minimal';
+  redraw();
+  markDirty();
+};
 orphanToggle.onchange = () => {
   session.settings.showUnreachable = orphanToggle.checked;
   shown = null;
@@ -450,6 +465,20 @@ function zoom(f: number) {
   redraw();
 }
 $('btn-zoom-in').onclick = () => zoom(1.2);
+$('btn-rotate').onclick = () => {
+  session.settings.orientation = session.settings.orientation === 'vertical' ? 'horizontal' : 'vertical';
+  autoFit = true;
+  shown = null;
+  refresh({ animate: false });
+  updateRotateButton();
+  markDirty();
+};
+function updateRotateButton() {
+  const v = session.settings.orientation === 'vertical';
+  const b = $('btn-rotate');
+  b.textContent = v ? '⇅ Vertical' : '⇄ Horizontal';
+  b.title = v ? 'Switch to horizontal (time left → right)' : 'Switch to vertical (newest at top, main on the left)';
+}
 $('btn-zoom-out').onclick = () => zoom(1 / 1.2);
 $('btn-fit').onclick = () => {
   autoFit = true;
@@ -530,7 +559,10 @@ svg.addEventListener('pointermove', (e) => {
   }
   if (!gesture.moved) return;
   const p = svgPoint(e);
-  if (gesture.kind === 'commit') drawDragPreview(planDrag(gesture.id, p, e), p);
+  if (gesture.kind === 'commit') {
+    const lp = layout.view.toLogical(p);
+    drawDragPreview(planDrag(gesture.id, lp, e), lp);
+  }
   else if (gesture.kind === 'box') {
     const x = Math.min(p.x, gesture.sx);
     const y = Math.min(p.y, gesture.sy);
@@ -547,7 +579,7 @@ svg.addEventListener('pointerup', (e) => {
   const p = svgPoint(e);
   if (g.kind === 'commit') {
     if (g.moved) {
-      const plan = planDrag(g.id, p, e);
+      const plan = planDrag(g.id, layout.view.toLogical(p), e);
       if (plan.cmd) run(plan.cmd, 'drag');
       else if (plan.label) toast(plan.label);
     } else clickCommit(g.id, g.additive || g.touch);
@@ -555,7 +587,10 @@ svg.addEventListener('pointerup', (e) => {
     if (g.moved) {
       const x0 = Math.min(p.x, g.sx), x1 = Math.max(p.x, g.sx), y0 = Math.min(p.y, g.sy), y1 = Math.max(p.y, g.sy);
       if (!g.additive) selection.clear();
-      for (const [id, q] of layout.pos) if (q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1) selection.add(id);
+      for (const [id, lq] of layout.pos) {
+        const q = layout.view.toScreen(lq);
+        if (q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1) selection.add(id);
+      }
       redraw();
       if (selection.size > 1) toast(`${selection.size} commits selected: right-click for Squash / Cherry-pick`);
     } else clearSelection();
@@ -661,21 +696,26 @@ function planDrag(startId: string, p: { x: number; y: number }, e: { clientX: nu
 
 function drawDragPreview(plan: DragPlan, p: { x: number; y: number }) {
   if (gesture?.kind !== 'commit') return;
+  const view = layout.view;
   const s = layout.pos.get(gesture.id)!;
   let html = '';
   if (plan.kind === 'merge' || plan.kind === 'invalid') {
     const to = plan.to ?? p;
-    html += `<path class="ghost-line ${plan.kind}" d="M${s.x},${s.y}Q${(s.x + to.x) / 2},${Math.min(s.y, to.y) - 40} ${to.x},${to.y}"/>`;
-    if (plan.to) html += `<circle class="ghost-target ${plan.kind}" cx="${to.x}" cy="${to.y}" r="24"/>`;
+    const my = Math.min(s.y, to.y) - 40;
+    html += `<path class="ghost-line ${plan.kind}" d="${pathD(view, [['M', s], ['C', { x: s.x, y: my }, { x: to.x, y: my }, to]])}"/>`;
+    const t = view.toScreen(to);
+    if (plan.to) html += `<circle class="ghost-target ${plan.kind}" cx="${t.x}" cy="${t.y}" r="24"/>`;
   } else if (plan.ghosts) {
-    const g0 = plan.ghosts[0];
     const last = plan.ghosts.at(-1)!;
-    const mx = (s.x + g0.x) / 2;
-    html += `<path class="ghost-line" d="M${s.x},${s.y}C${mx},${s.y} ${mx},${g0.y} ${g0.x},${g0.y}L${last.x},${last.y}"/>`;
-    for (const g of plan.ghosts) html += `<circle class="ghost" cx="${g.x}" cy="${g.y}" r="13"/>`;
+    html += `<path class="ghost-line" d="${pathD(view, branchOff(s, last))}"/>`;
+    for (const g of plan.ghosts) {
+      const q = view.toScreen(g);
+      html += `<circle class="ghost" cx="${q.x}" cy="${q.y}" r="13"/>`;
+    }
   }
-  const lx = p.x + 14;
-  const ly = p.y - 16;
+  const sp = view.toScreen(p);
+  const lx = sp.x + 14;
+  const ly = sp.y - 16;
   html += `<text class="ghost-label" x="${lx}" y="${ly}">${plan.label.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</text>`;
   overlay().innerHTML = html;
 }

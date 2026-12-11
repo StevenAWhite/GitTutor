@@ -37,7 +37,15 @@
         <button id="btn-zoom-out" aria-label="Zoom out">−</button>
         <button id="btn-fit" title="Fit to screen">Fit</button>
         <button id="btn-zoom-in" aria-label="Zoom in">+</button>
+        <button id="btn-rotate" title="Switch to vertical (newest at top, main on the left)">⇄ Horizontal</button>
       </div>
+      <label class="field" title="Minimal: quiet branch names, commit ids on hover. Full: labelled pills and ids.">
+        <span>Labels</span>
+        <select id="labels">
+          <option value="minimal">Minimal</option>
+          <option value="full">Full</option>
+        </select>
+      </label>
       <label class="field check" title="Show commits no branch points to any more (left behind by rebase / squash / reset)">
         <input type="checkbox" id="show-orphans" checked /> <span>Unreachable</span>
       </label>

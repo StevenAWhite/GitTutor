@@ -40,16 +40,20 @@ test('the user\'s example sequence', async ({ page }) => {
   await cmd(page, 'git switch -b Feature_1; git commit 5');
   await cmd(page, 'git merge Feature_1 main --ff');
   await expect(page.locator('#log')).toContainText('Fast-forward main → C6');
-  await expect(page.locator('.pill.branch.is-head')).toContainText('HEAD → main');
+  await expect(page.locator('.blabel.is-head')).toHaveText('● main');
   await shot(page, '01-user-example');
 });
 
 test('gitflow demo is a playable, captioned timeline', async ({ page }) => {
   await page.selectOption('#demo-select', 'gitflow');
   await page.waitForTimeout(1200);
-  await expect(page.locator('.pill.tag')).toHaveCount(3);
+  await expect(page.locator('.tlabel')).toHaveCount(3);
   await expect(page.locator('#step-label')).toContainText('Step 12/12');
   await shot(page, '02-gitflow');
+  await page.selectOption('#labels', 'full');
+  await expect(page.locator('.pill.tag')).toHaveCount(3);
+  await shot(page, '02-gitflow-full');
+  await page.selectOption('#labels', 'minimal');
   await page.click('#btn-first');
   await page.click('#btn-next');
   await page.click('#btn-next');
@@ -196,7 +200,7 @@ test('saving while stepped back keeps the whole timeline', async ({ page }) => {
   await page.setInputFiles('#file-input', path);
   await expect(page.locator('#step-label')).toContainText('Step 1/12');
   await page.click('#btn-last');
-  await expect(page.locator('.pill.tag')).toHaveCount(3);
+  await expect(page.locator('.tlabel')).toHaveCount(3);
 });
 
 test.describe('phone', () => {
@@ -208,4 +212,29 @@ test.describe('phone', () => {
     expect(overflow).toBe(false);
     await shot(page, '07-phone');
   });
+});
+
+test('vertical orientation: newest on top, drag up to commit', async ({ page }) => {
+  await page.selectOption('#demo-select', 'gitflow');
+  await page.click('#btn-rotate');
+  await expect(page.locator('#btn-rotate')).toContainText('Vertical');
+  const c1 = await at(page, 'C1');
+  const c15 = await at(page, 'C15');
+  const c2 = await at(page, 'C2');
+  expect(c15.y).toBeLessThan(c1.y); // newer is higher
+  expect(c2.x).toBeGreaterThan(c1.x); // develop lane is right of main
+  await shot(page, '08-vertical');
+  const tip = await at(page, 'C8'); // feature/sleepy-panda tip
+  const gap = c1.y - c2.y; // one column of time
+  await page.mouse.move(tip.x, tip.y);
+  await page.mouse.down();
+  await page.mouse.move(tip.x, tip.y - gap, { steps: 6 });
+  await page.mouse.move(tip.x, tip.y - gap * 2, { steps: 6 });
+  await page.mouse.up();
+  await expect(page.locator('#log')).toContainText('git switch feature/sleepy-panda; git commit 2');
+  await page.waitForTimeout(1200);
+  await shot(page, '08b-vertical-drag');
+  // Orientation is saved with the network.
+  await page.reload();
+  await expect(page.locator('#btn-rotate')).toContainText('Vertical');
 });

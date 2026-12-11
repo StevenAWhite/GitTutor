@@ -15,6 +15,8 @@ export interface Step {
 export interface Settings {
   mergeStrategy: MergeMode;
   showUnreachable: boolean;
+  labels: 'minimal' | 'full';
+  orientation: 'horizontal' | 'vertical';
 }
 
 export interface GitTutorFile {
@@ -30,7 +32,7 @@ export interface GitTutorFile {
   snapshot: Repo;
 }
 
-export const DEFAULT_SETTINGS: Settings = { mergeStrategy: 'no-ff', showUnreachable: true };
+export const DEFAULT_SETTINGS: Settings = { mergeStrategy: 'no-ff', showUnreachable: true, labels: 'minimal', orientation: 'horizontal' };
 
 export interface RunResult extends ExecResult {
   recorded: boolean;

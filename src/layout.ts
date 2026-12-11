@@ -18,7 +18,33 @@ export interface Lane {
   row: number;
 }
 
+export type Orientation = 'horizontal' | 'vertical';
+type Pt = { x: number; y: number };
+
+/**
+ * Layout works in "logical" coordinates (time along x, lanes along y). A View
+ * maps them to the screen. Vertical = rotated: lanes left→right (main first),
+ * newest commits at the top, like a classic Gitflow diagram.
+ */
+export interface View {
+  orientation: Orientation;
+  toScreen(p: Pt): Pt;
+  toLogical(p: Pt): Pt;
+}
+
+export function makeView(orientation: Orientation, logicalWidth: number): View {
+  if (orientation === 'vertical') {
+    return {
+      orientation,
+      toScreen: (p) => ({ x: p.y, y: logicalWidth - p.x }),
+      toLogical: (s) => ({ x: logicalWidth - s.y, y: s.x }),
+    };
+  }
+  return { orientation, toScreen: (p) => ({ x: p.x, y: p.y }), toLogical: (s) => ({ x: s.x, y: s.y }) };
+}
+
 export interface Layout {
+  view: View;
   pos: Map<string, { x: number; y: number }>;
   col: Map<string, number>;
   lanes: Map<string, Lane>;
@@ -39,7 +65,7 @@ export function laneRank(name: string): number {
   return 4;
 }
 
-export function computeLayout(repo: Repo, showUnreachable = true): Layout {
+export function computeLayout(repo: Repo, showUnreachable = true, orientation: Orientation = 'horizontal'): Layout {
   const reach = reachable(repo);
   const visible = repo.order.filter((id) => repo.commits[id] && (showUnreachable || reach.has(id)));
   const vis = new Set(visible);
@@ -100,10 +126,12 @@ export function computeLayout(repo: Repo, showUnreachable = true): Layout {
     maxCol = Math.max(maxCol, x);
     pos.set(id, { x: PAD_L + x * DX, y: PAD_T + lanes.get(laneOf(id))!.row * DY });
   }
+  const width = PAD_L * 2 + maxCol * DX + 180;
   return {
+    view: makeView(orientation, width),
     pos, col, lanes, reach, visible,
     rows: base,
-    width: PAD_L * 2 + maxCol * DX + 180,
+    width,
     height: PAD_T + Math.max(1, base) * DY + 20,
   };
 }
