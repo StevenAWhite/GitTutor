@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="Draw and discuss Git networks: Gitflow, squash vs merge commit vs fast-forward." />
+    <meta name="theme-color" content="#4a9fe0" />
+    <title>GitTutor</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+  </head>
+  <body>
+    <header class="toolbar">
+      <div class="brand">GitTutor <span class="beta">beta</span></div>
+      <input id="title" class="doc-title" value="Untitled network" aria-label="Network title" spellcheck="false" />
+      <div class="group">
+        <button id="btn-new" title="New network">New</button>
+        <select id="demo-select" aria-label="Load a demo network"><option value="">Demos…</option></select>
+        <button id="btn-open" title="Open a .gittutor file (Ctrl+O)">Open</button>
+        <button id="btn-save" title="Save (Ctrl+S)">Save</button>
+        <button id="btn-saveas" title="Save as… (Ctrl+Shift+S)" class="wide-only">Save as</button>
+      </div>
+      <div class="group">
+        <button id="btn-undo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button>
+        <button id="btn-redo" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
+      </div>
+      <label class="field" title="Strategy used when you merge by dragging or from the menu">
+        <span>Merge</span>
+        <select id="strategy">
+          <option value="no-ff">Merge commit</option>
+          <option value="squash">Squash</option>
+          <option value="ff-only">Fast-forward only</option>
+          <option value="ff">Fast-forward if possible</option>
+        </select>
+      </label>
+      <div class="group">
+        <button id="btn-zoom-out" aria-label="Zoom out">−</button>
+        <button id="btn-fit" title="Fit to screen">Fit</button>
+        <button id="btn-zoom-in" aria-label="Zoom in">+</button>
+      </div>
+      <label class="field check" title="Show commits no branch points to any more (left behind by rebase / squash / reset)">
+        <input type="checkbox" id="show-orphans" checked /> <span>Unreachable</span>
+      </label>
+      <button id="btn-help" class="help-btn" aria-label="Help">?</button>
+    </header>
+
+    <main id="stage">
+      <div id="banner" class="banner" hidden></div>
+      <svg id="graph" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Commit graph"></svg>
+    </main>
+    <div id="caption" class="caption" hidden></div>
+
+    <section class="timeline" aria-label="Timeline">
+      <button id="btn-first" aria-label="First step">⏮</button>
+      <button id="btn-prev" aria-label="Previous step">◀</button>
+      <button id="btn-play" aria-label="Play">▶</button>
+      <button id="btn-next" aria-label="Next step">▶|</button>
+      <button id="btn-last" aria-label="Last step">⏭</button>
+      <select id="speed" aria-label="Playback speed">
+        <option value="0.5">0.5×</option>
+        <option value="1" selected>1×</option>
+        <option value="2">2×</option>
+      </select>
+      <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Timeline position" />
+      <span id="step-label" class="step-label"></span>
+      <input id="note" class="note" placeholder="Caption for this step…" aria-label="Caption for this step" />
+    </section>
+
+    <section class="console">
+      <div id="log" class="log" aria-live="polite"></div>
+      <form id="cli-form" class="cli">
+        <span class="prompt" id="head-status"></span>
+        <span class="dollar">$</span>
+        <input id="cli-input" autocomplete="off" autocapitalize="off" spellcheck="false"
+               placeholder="git commit 3 · git switch -b feature_1 · git merge feature_1 main --ff · help" />
+      </form>
+    </section>
+
+    <div id="menu" class="menu" role="menu" hidden></div>
+    <div id="toast" class="toast" role="status"></div>
+    <input id="file-input" type="file" accept=".gittutor,.json,.txt" hidden />
+
+    <div id="help" class="overlay" hidden>
+      <div class="help-card" role="dialog" aria-label="Help">
+        <button id="help-close" class="close" aria-label="Close">×</button>
+        <h2>Drawing with the mouse (or finger)</h2>
+        <ul>
+          <li><b>Drag right from a branch tip</b>: add commits. The farther you drag, the more commits.</li>
+          <li><b>Drag off a commit (up/down, or from the middle of a line)</b>: start a new branch with a cute name.</li>
+          <li><b>Drag a commit onto another branch's commit</b>: merge it in using the <i>Merge</i> strategy in the toolbar.</li>
+          <li><b>Click</b> selects; <b>Shift/Ctrl-click</b> or <b>drag a box</b> selects several. On touch, taps add to the selection.</li>
+          <li><b>Right-click</b> (long-press on touch): merge into…, squash, rebase onto…, cherry-pick, revert, tag, rename, delete.</li>
+          <li><b>Double-click</b> a commit: switch to it.</li>
+          <li><b>Ctrl+wheel</b> or −/+ zooms, <b>Fit</b> fits everything. <b>←/→</b> step through the timeline.</li>
+        </ul>
+        <h2>Console</h2>
+        <p>Every gesture prints the git command it ran. You can type the same commands yourself (the <code>git</code> prefix is optional):</p>
+        <table id="help-commands"></table>
+        <h2>Merge strategies, side by side</h2>
+        <ul>
+          <li><b>Merge commit</b> (<code>--no-ff</code>): always adds a commit with two parents. History shows exactly when work came together.</li>
+          <li><b>Squash</b> (<code>--squash</code>): one new commit holding all the branch's changes. Linear and tidy, but the branch still looks unmerged.</li>
+          <li><b>Fast-forward only</b> (<code>--ff-only</code>): just moves the label. Fails if the target moved on; then rebase first (offered for you, and animated).</li>
+        </ul>
+        <h2>Files</h2>
+        <p><b>Save</b> writes a <code>.gittutor</code> file: the list of steps (with your captions) plus the final graph. <b>Open</b> or drop a file on the page to load it, then play it back with the timeline. A plain text file with one command per line (and <code># caption</code> lines) also opens.</p>
+      </div>
+    </div>
+
+    <script type="module" src="/src/app.ts"></script>
+  </body>
+</html>

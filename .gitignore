@@ -16,3 +16,9 @@ desktop.ini
 # Environment / secrets
 .env
 .env.*
+
+# Node / build
+node_modules/
+dist/
+test-results/
+playwright-report/
